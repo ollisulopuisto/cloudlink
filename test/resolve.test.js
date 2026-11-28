@@ -44,15 +44,52 @@ test("hop cap", async () => {
   assert.equal(r.chain.length, MAX_HOPS + 1);
 });
 
-test("only GET, manual redirect", async () => {
+test("only HEAD, manual redirect, on every hop", async () => {
   const seen = [];
-  await resolveChain("https://t.example.com/", async (u, o) => { seen.push(o); return new Response(null, { status: 200 }); });
-  assert.equal(seen[0].method, "GET");
-  assert.equal(seen[0].redirect, "manual");
+  await resolveChain("https://t.example.com/a", async (u, o) => {
+    seen.push(o);
+    return seen.length < 3 ? new Response(null, { status: 302, headers: { location: u + "x" } }) : new Response(null, { status: 200 });
+  });
+  assert.equal(seen.length, 3);
+  for (const o of seen) {
+    assert.equal(o.method, "HEAD");
+    assert.equal(o.redirect, "manual");
+  }
+});
+
+test("405 on HEAD stops at that URL, no GET retry", async () => {
+  const methods = [];
+  const r = await resolveChain("https://t.example.com/a", async (u, o) => {
+    methods.push(o.method);
+    if (u === "https://t.example.com/a") return new Response(null, { status: 302, headers: { location: "https://b.example.com/u" } });
+    return new Response(null, { status: 405 });
+  });
+  assert.deepEqual(methods, ["HEAD", "HEAD"]);
+  assert.equal(r.final, "https://b.example.com/u");
+  assert.match(r.stopped, /HEAD/);
+});
+
+test("tracker that only redirects on GET returns the tracker URL", async () => {
+  const methods = [];
+  const r = await resolveChain("https://track.example.com/c/1", async (u, o) => {
+    methods.push(o.method);
+    return o.method === "GET" ? new Response(null, { status: 302, headers: { location: "https://dest.example.com/" } }) : new Response(null, { status: 200 });
+  });
+  assert.deepEqual(methods, ["HEAD"]);
+  assert.equal(r.final, "https://track.example.com/c/1");
 });
 
 test("initial invalid url returns error", async () => {
   assert.ok((await resolveChain("http://x.com")).error);
+});
+
+test("HEAD error on a later hop returns that hop's URL", async () => {
+  const r = await resolveChain("https://t.example.com/a", async (u) => {
+    if (u.endsWith("/a")) return new Response(null, { status: 302, headers: { location: "https://b.example.com/u" } });
+    throw new Error("x");
+  });
+  assert.equal(r.final, "https://b.example.com/u");
+  assert.match(r.stopped, /failed/);
 });
 
 test("fetch failure reported", async () => {
