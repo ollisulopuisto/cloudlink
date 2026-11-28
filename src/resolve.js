@@ -1,4 +1,5 @@
-// Follows redirects with GET only, one hop at a time. Never sends POST.
+// Follows redirects with HEAD only, one hop at a time. Never sends GET or POST to the target.
+// Stops at the first hop that is not a redirect (including 405 or a fetch error) and returns that URL.
 export const MAX_HOPS = 10;
 export const HOP_TIMEOUT_MS = 5000;
 
@@ -36,7 +37,7 @@ export async function resolveChain(input, fetchFn = fetch) {
     const t = setTimeout(() => ctrl.abort(), HOP_TIMEOUT_MS);
     let res;
     try {
-      res = await fetchFn(v.url.href, { method: "GET", redirect: "manual", signal: ctrl.signal,
+      res = await fetchFn(v.url.href, { method: "HEAD", redirect: "manual", signal: ctrl.signal,
         headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) cloudlink" } });
     } catch (e) {
       clearTimeout(t);
@@ -51,6 +52,7 @@ export async function resolveChain(input, fetchFn = fetch) {
       try { current = new URL(loc, v.url).href; } catch { return { chain, final: v.url.href, stopped: "bad redirect" }; }
       continue;
     }
+    if (res.status === 405 || res.status === 501) return { chain, final: v.url.href, stopped: "HEAD not supported by this hop" };
     return { chain, final: v.url.href };
   }
   return { chain, final: chain[chain.length - 1].url, stopped: "hop cap reached" };
