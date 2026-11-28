@@ -26,6 +26,11 @@ npx wrangler secret put TOKEN < ~/.cloudlink-token        # secret read from the
 ```
 Until the secret is set the Worker answers 500. After you change the code, the deployed Worker only changes when you run `npx wrangler deploy` again.
 
+## Auto-deploy (Cloudflare Workers Builds)
+Merging to `main` deploys the Worker through Cloudflare Workers Builds, connected to this repo's `main` branch. Settings: build command `npm test`, deploy command `npx wrangler deploy`. A failing test stops the deploy. The `TOKEN` secret stays in Cloudflare and is not touched by builds. Running `npx wrangler deploy` by hand still works.
+
+The workers.dev subdomain is chosen per Cloudflare account, so your URL is `https://cloudlink.<account>.workers.dev` with your own subdomain.
+
 ## API
 `GET /?url=<https url>` with the token in the `x-token` header. The header is the only way to send the token; `?token=` in the URL is refused (URLs end up in logs).
 ```
