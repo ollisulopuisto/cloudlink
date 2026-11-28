@@ -15,7 +15,7 @@ export default {
     if (request.method !== "GET") return json({ error: "GET only" }, 405);
     if (!env.TOKEN) return json({ error: "server not configured" }, 500);
     const url = new URL(request.url);
-    const given = request.headers.get("x-token") || url.searchParams.get("token") || "";
+    const given = request.headers.get("x-token") || "";
     if (!safeEqual(given, env.TOKEN)) return json({ error: "unauthorized" }, 401);
     const target = url.searchParams.get("url");
     if (!target || target.length > 4000) return json({ error: "missing or too long url" }, 400);

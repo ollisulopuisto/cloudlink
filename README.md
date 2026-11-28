@@ -15,23 +15,36 @@ Assumes the phone's blocker is DNS-based. If the final domain is itself DNS-bloc
 - No logging, no storage.
 
 ## Deploy (you run this, needs your Cloudflare login)
+Run these in order. Deploy first, then set the secret.
 ```
-npm i -g wrangler        # or npx wrangler
-cd cloudlink
+git clone https://github.com/ollisulopuisto/cloudlink.git && cd cloudlink
 npm test
 npx wrangler login
-openssl rand -hex 24     # copy this as your token
-npx wrangler secret put TOKEN   # paste token
-npx wrangler deploy      # prints https://cloudlink.<account>.workers.dev
+openssl rand -hex 24 | tee ~/.cloudlink-token | pbcopy   # token saved to a file and the clipboard
+npx wrangler deploy                                       # prints https://cloudlink.<account>.workers.dev
+npx wrangler secret put TOKEN < ~/.cloudlink-token        # secret read from the file, never in the repo
 ```
-Test: `curl -H "x-token: TOKEN" "https://cloudlink.<account>.workers.dev/?url=https://example.com"`
+Until the secret is set the Worker answers 500. After you change the code, the deployed Worker only changes when you run `npx wrangler deploy` again.
+
+## API
+`GET /?url=<https url>` with the token in the `x-token` header. The header is the only way to send the token; `?token=` in the URL is refused (URLs end up in logs).
+```
+curl -H "x-token: $(cat ~/.cloudlink-token)" "https://cloudlink.<account>.workers.dev/?url=https://example.com"
+```
+Sample response:
+```
+{"chain":[{"url":"https://example.com/","status":200}],"final":"https://example.com/"}
+```
+`chain` lists every hop with its HEAD status. `final` is the last URL reached. `stopped` appears only when the walk ended early (blocked hop, HEAD not supported, fetch failed, hop cap).
+
+Errors: 400 missing, too long or disallowed url; 401 missing or wrong token; 405 method other than GET; 500 secret not set.
 
 ## Shortcut (build in the Shortcuts app, ~2 min)
 New shortcut "Unwrap link". Info (i) > Show in Share Sheet on, accept: URLs (and Text).
 1. Receive URLs from Share Sheet.
 2. URL Encode (Shortcut Input) .
 3. Text: `https://cloudlink.<account>.workers.dev/?url=<encoded>`
-4. Get Contents of URL: that Text, Method GET (this calls your Worker), Headers: `x-token` = your token.
+4. Get Contents of URL: that Text, Method GET (this calls your Worker), Headers: `x-token` = your token (copy it with `pbcopy < ~/.cloudlink-token` on the Mac; this is the only place it goes besides the Cloudflare secret).
 5. Get Dictionary Value `final` from Contents.
 6. Get Dictionary Value `stopped` from Contents (optional; shown if present).
 7. Show Alert / Choose from Menu: title "Open this?", message = final URL. Buttons Open / Cancel.
